@@ -118,11 +118,17 @@ def llama_embed(
     )
     try:
         with opener(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode())
+            body = response.read().decode()
     except urllib.error.URLError as exc:
         raise EmbedError(f"embedding server unreachable: {exc}") from exc
     except TimeoutError as exc:
         raise EmbedError(f"embedding server unreachable: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise EmbedError(f"embeddings response is not UTF-8: {exc}") from exc
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise EmbedError(f"embeddings response is not JSON: {exc}") from exc
     return vector_from_payload(payload)
 
 
@@ -130,7 +136,10 @@ def vector_from_payload(payload: object) -> list[float]:
     raw = _extract_embedding(payload)
     if len(raw) != NATIVE_DIM:
         raise EmbedError(f"expected native dim {NATIVE_DIM}, got {len(raw)}")
-    vector = [float(value) for value in raw]
+    try:
+        vector = [float(value) for value in raw]
+    except (TypeError, ValueError) as exc:
+        raise EmbedError(f"embedding is not numeric: {exc}") from exc
     if any(not math.isfinite(value) for value in vector):
         raise EmbedError("non-finite embedding")
     return vector

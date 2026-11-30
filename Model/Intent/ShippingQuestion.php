@@ -55,7 +55,7 @@ final class ShippingQuestion
 
     private function packages(string $message): ?int
     {
-        if (preg_match('/(\d+)\s*(bultos?|cajas?|unidades?)/iu', $message, $match) !== 1) {
+        if (preg_match('/(\d+)\s*(bultos?|cajas?|unidad(?:es)?)/iu', $message, $match) !== 1) {
             return null;
         }
         return (int) $match[1];

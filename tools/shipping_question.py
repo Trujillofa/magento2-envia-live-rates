@@ -39,7 +39,7 @@ CITY_TOKENS: tuple[tuple[str, str], ...] = (
     ("bogota", "Bogotá"),
 )
 
-_PACKAGES = re.compile(r"(\d+)\s*(bultos?|cajas?|unidades?)", re.IGNORECASE)
+_PACKAGES = re.compile(r"(\d+)\s*(bultos?|cajas?|unidad(?:es)?)", re.IGNORECASE)
 
 
 def city_in(message: str) -> str | None:
@@ -61,7 +61,13 @@ def route_message(message: str, embed: Callable[[str], Sequence[float]]) -> dict
     ranked = rank_documents(message, INTENTS, embed, text_of=lambda row: row["text"])
     intent = ranked[0][1]["id"]
     if intent != "envia_live_rate":
-        return {"action": "not_shipping", "intent": intent, "price": None}
+        return {
+            "action": "not_shipping",
+            "intent": intent,
+            "city": None,
+            "packages": None,
+            "price": None,
+        }
     return {
         "action": "envia_live_rate",
         "intent": intent,
@@ -75,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Route a shipping question to Envia. No price.")
     parser.add_argument("message")
     args = parser.parse_args(argv)
+    if args.message.strip() == "":
+        parser.error("message is empty")
     try:
         route = route_message(args.message, embedder_from_env())
     except EmbedError as exc:

@@ -12,7 +12,8 @@ import pytest
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
-from embedding_rank import NATIVE_DIM, llama_embed  # noqa: E402
+from embedding_rank import NATIVE_DIM, EmbedError, llama_embed  # noqa: E402
+import shipping_question  # noqa: E402
 from shipping_question import route_message  # noqa: E402
 
 
@@ -39,7 +40,19 @@ def test_product_question_is_not_a_shipping_rate() -> None:
     route = route_message("precio del cemento gris por bulto", lexical_embed)
     assert route["action"] == "not_shipping"
     assert route["intent"] == "product_quote"
-    assert route["price"] is None
+    assert route == {
+        "action": "not_shipping",
+        "intent": "product_quote",
+        "city": None,
+        "packages": None,
+        "price": None,
+    }
+
+
+def test_singular_unidad_counts_as_one_package() -> None:
+    route = route_message("¿Cuánto vale el envío de 1 unidad a Neiva?", lexical_embed)
+    assert route["action"] == "envia_live_rate"
+    assert route["packages"] == 1
 
 
 def test_llama_request_omits_dimensions_and_requires_768() -> None:
@@ -81,3 +94,32 @@ def test_non_finite_vector_is_refused() -> None:
 
     with pytest.raises(Exception, match="non-finite"):
         llama_embed("hola", base_url="http://127.0.0.1:8081", urlopen=lambda *_a, **_k: Response())
+
+
+def test_non_json_and_non_numeric_vectors_raise_embed_error() -> None:
+    class Response:
+        def __init__(self, body: bytes) -> None:
+            self.body = body
+
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def read(self) -> bytes:
+            return self.body
+
+    def embed(body: bytes) -> list[float]:
+        return llama_embed("hola", base_url="http://127.0.0.1:8081", urlopen=lambda *_a, **_k: Response(body))
+
+    with pytest.raises(EmbedError, match="not JSON"):
+        embed(b"<html>cloudflare</html>")
+    with pytest.raises(EmbedError, match="not numeric"):
+        embed(json.dumps({"data": [{"embedding": ["x"] * NATIVE_DIM}]}).encode())
+
+
+def test_empty_message_is_a_usage_error() -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        shipping_question.main(["   "])
+    assert excinfo.value.code == 2

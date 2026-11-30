@@ -13,8 +13,14 @@ if ($shipping['action'] !== 'envia_live_rate' || $shipping['city'] !== 'Florenci
 }
 
 $product = $router->route('precio del cemento gris', 'product_quote');
-if ($product['action'] !== 'not_shipping' || $product['price'] !== null) {
+if ($product['action'] !== 'not_shipping' || $product['price'] !== null || $product['city'] !== null || $product['packages'] !== null) {
     fwrite(STDERR, "product route mismatch\n");
+    exit(1);
+}
+
+$oneUnit = $router->route('¿Cuánto vale el envío de 1 unidad a Neiva?', 'envia_live_rate');
+if ($oneUnit['packages'] !== 1 || $oneUnit['city'] !== 'Neiva') {
+    fwrite(STDERR, "singular unit mismatch\n");
     exit(1);
 }
 
